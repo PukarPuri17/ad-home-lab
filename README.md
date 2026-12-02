@@ -26,6 +26,34 @@ client joined to the domain. Everything is scripted in PowerShell so the lab can
 | [`scripts/04-New-LabSharesAndGPOs.ps1`](scripts/04-New-LabSharesAndGPOs.ps1) | Department and public file shares with NTFS permissions, and three Group Policy objects: drive maps, screen lock, logon banner. |
 | [`scripts/05-join-ubuntu.sh`](scripts/05-join-ubuntu.sh) | Joins an Ubuntu desktop to the domain with realmd + SSSD: DNS to the DC, computer account in `Workstations`, only `GG_AllStaff` may sign in, `GG_IT` gets sudo, home folders created at first sign-in. Prompts for the domain Administrator password. |
 
+## Helpdesk runbooks
+
+Each runbook is a short procedure in [`docs/runbooks`](docs/runbooks) plus a PowerShell script in
+[`runbooks`](runbooks) that does the steps the same way every time.
+
+| Ticket | Procedure | Script |
+|---|---|---|
+| Forgot or expired password | [password-reset.md](docs/runbooks/password-reset.md) | `Reset-StaffPassword.ps1` |
+| Account locked out | [account-unlock.md](docs/runbooks/account-unlock.md) | `Unlock-StaffAccount.ps1` |
+| New hire | [new-hire.md](docs/runbooks/new-hire.md) | `New-StaffMember.ps1` |
+| Leaver | [offboarding.md](docs/runbooks/offboarding.md) | `Remove-StaffMember.ps1` |
+
+Shared rules (in [`HelpdeskTools.psm1`](runbooks/HelpdeskTools.psm1)):
+- **Scope:** the scripts refuse any account outside the Staff OU (admins, service accounts) and any disabled
+  account, matching what the helpdesk is delegated to do.
+- **Audit:** every action is appended to `C:\LabSetup\helpdesk-log.csv` with who, what, when and the ticket
+  number. Passwords are never logged; temporary passwords are shown once to read to the user.
+- **Identity first:** the reset procedure starts with verifying the caller (call back on a known number),
+  since a password reset hands over an account.
+- **Offboarding disables, never deletes,** and records the removed groups so access can be restored exactly.
+
+[`tests/Test-Runbooks.ps1`](tests/Test-Runbooks.ps1) runs a throwaway employee through the whole lifecycle
+against the live domain: hired, locked out by six wrong passwords, unlocked, reset, offboarded. It checks
+Active Directory after every step, confirms the Administrator account is refused, checks the audit log
+has every action and no password, then deletes the test account. Result on DC01: all 15 checks pass.
+
+![Runbook test: all 15 checks pass](docs/img/runbook-test.png)
+
 ## Linux client
 
 `ubuntu01` is a member of `pukarlab.local` (`realm list` shows `configured: kerberos-member`), and its
@@ -98,7 +126,7 @@ pukarlab.local
 - [x] Password and lockout policy; helpdesk delegation (reset and unlock only)
 - [x] File shares with per-department NTFS permissions; Group Policy for drive maps, screen lock, logon banner
 - [x] Ubuntu client joined to the domain (realmd + SSSD); staff-only sign-in, sudo for IT
-- [ ] Helpdesk runbooks: password reset, account unlock, new hire, offboarding
+- [x] Helpdesk runbooks: password reset, account unlock, new hire, offboarding (scripted and tested end to end)
 
 ## Notes
 
