@@ -21,6 +21,29 @@ client joined to the domain. Everything is scripted in PowerShell so the lab can
 | [`scripts/01-New-Forest.ps1`](scripts/01-New-Forest.ps1) | Installs the AD DS role if needed and creates the `pukarlab.local` forest with DNS. Prompts for the restore-mode password; nothing secret is stored. |
 | [`scripts/02-Test-Domain.ps1`](scripts/02-Test-Domain.ps1) | Read-only health check: domain, global catalog, core services, DC SRV record, DNS forwarding. |
 | [`scripts/03-New-LabUsers.ps1`](scripts/03-New-LabUsers.ps1) | Builds the company from [`data/users.csv`](data/users.csv): OUs, security groups, 20 users, password and lockout policy, and helpdesk delegation. Safe to re-run (existing objects are skipped). |
+| [`scripts/04-New-LabSharesAndGPOs.ps1`](scripts/04-New-LabSharesAndGPOs.ps1) | Department and public file shares with NTFS permissions, and three Group Policy objects: drive maps, screen lock, logon banner. |
+
+## File shares and Group Policy
+
+| Share | Who can use it |
+|---|---|
+| `\\dc01.pukarlab.local\Departments` | One folder per department. Each department group can modify only its own folder; access-based enumeration hides the others. |
+| `\\dc01.pukarlab.local\Public` | Every employee (`GG_AllStaff`) can read and write. |
+
+Share permissions allow Authenticated Users to change; the NTFS permissions on each folder do the real
+access control (folder inheritance is removed so nothing leaks down from the parent).
+
+| GPO | Linked to | What it does |
+|---|---|---|
+| Staff - Drive Maps | Staff | `P:` = Public for everyone; `S:` = the user's own department folder, chosen by group membership (item-level targeting) |
+| Staff - Screen Lock | Staff | Password-protected screen saver after 10 minutes |
+| Workstations - Logon Banner | Workstations | "Authorized use only" notice before sign-in |
+
+Drive maps are Group Policy Preferences, which have no PowerShell cmdlet, so the script writes
+`Drives.xml` into SYSVOL and registers the Drive Maps client-side extension on the GPO, the same thing the
+Group Policy Management Editor does. Verified with `Get-GPOReport` (it lists the Drive Maps extension) and
+matching AD and SYSVOL version numbers for every GPO. The shares sit on the domain controller to keep the lab
+to two VMs; a real company would use a separate file server.
 
 ## Directory layout
 
@@ -50,7 +73,7 @@ pukarlab.local
 - [x] Domain `pukarlab.local` created; DNS working (all health checks pass)
 - [x] Organizational units, 20 users and security groups from a CSV
 - [x] Password and lockout policy; helpdesk delegation (reset and unlock only)
-- [ ] Group Policy: mapped department shared drive, desktop settings
+- [x] File shares with per-department NTFS permissions; Group Policy for drive maps, screen lock, logon banner
 - [ ] Ubuntu client joined to the domain (realmd + SSSD); sign in with domain accounts
 - [ ] Helpdesk runbooks: password reset, account unlock, new hire, offboarding
 
