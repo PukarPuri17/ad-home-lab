@@ -9,10 +9,12 @@ client joined to the domain. Everything is scripted in PowerShell so the lab can
 | Machine | OS | Role | Address |
 |---|---|---|---|
 | DC01 | Windows Server 2022 (Evaluation) | Domain controller, DNS | 10.0.2.10 (static) |
-| project01 | Ubuntu 25.04 | Domain-joined Linux client (planned) | DHCP |
+| ubuntu01 | Ubuntu 26.04 LTS | Domain-joined Linux client (realmd + SSSD) | DHCP (10.0.2.100) |
 
 - **Domain:** `pukarlab.local` (NetBIOS name `PUKARLAB`), forest and domain level Windows Server 2016
-- **Network:** VirtualBox NAT Network `10.0.2.0/24`; DC01 forwards internet DNS lookups
+- **Network:** VirtualBox NAT Network `LabNet` (`10.0.2.0/24`); DC01 forwards internet DNS lookups.
+  The network's DHCP hands out `10.0.2.100`–`10.0.2.200` (clear of DC01's static address) with DC01 as the
+  DNS server and `pukarlab.local` as the domain name.
 
 ## Scripts
 
@@ -22,6 +24,27 @@ client joined to the domain. Everything is scripted in PowerShell so the lab can
 | [`scripts/02-Test-Domain.ps1`](scripts/02-Test-Domain.ps1) | Read-only health check: domain, global catalog, core services, DC SRV record, DNS forwarding. |
 | [`scripts/03-New-LabUsers.ps1`](scripts/03-New-LabUsers.ps1) | Builds the company from [`data/users.csv`](data/users.csv): OUs, security groups, 20 users, password and lockout policy, and helpdesk delegation. Safe to re-run (existing objects are skipped). |
 | [`scripts/04-New-LabSharesAndGPOs.ps1`](scripts/04-New-LabSharesAndGPOs.ps1) | Department and public file shares with NTFS permissions, and three Group Policy objects: drive maps, screen lock, logon banner. |
+| [`scripts/05-join-ubuntu.sh`](scripts/05-join-ubuntu.sh) | Joins an Ubuntu desktop to the domain with realmd + SSSD: DNS to the DC, computer account in `Workstations`, only `GG_AllStaff` may sign in, `GG_IT` gets sudo, home folders created at first sign-in. Prompts for the domain Administrator password. |
+
+## Linux client
+
+`ubuntu01` is a member of `pukarlab.local` (`realm list` shows `configured: kerberos-member`), and its
+computer account sits in `OU=Workstations`, with a DNS record registered on DC01.
+
+- `id mlindqvist` on Ubuntu returns the AD user and her AD groups (`gg_allstaff`, `gg_it`), so users and
+  groups come straight from the directory with no local accounts.
+- Sign-in is limited to `GG_AllStaff` (`realm permit --groups`).
+- `sudo -l -U mlindqvist` (IT) shows full sudo; `sudo -l -U lpetrov` (Sales) is refused.
+
+Problems solved on the way (good interview material):
+- **`.local` and multicast DNS:** Ubuntu sends `*.local` names to mDNS and stops there, so the domain could
+  not be found. The script removes `mdns4_minimal [NOTFOUND=return]` from `/etc/nsswitch.conf` and points
+  the connection's DNS at the DC.
+- **Hostname length:** computer account names are limited to 15 characters (NetBIOS), so the VM is renamed
+  from its 20-character default to `ubuntu01` before joining.
+- **Group name case:** SSSD reports AD groups in lower case, so the sudo rule uses `%gg_it`, not `%GG_IT`.
+- **"Preauthentication failed"** during the join is Kerberos for a wrong password; the built-in
+  Administrator is exempt from lockout, so a mistyped password is harmless.
 
 ## File shares and Group Policy
 
@@ -74,7 +97,7 @@ pukarlab.local
 - [x] Organizational units, 20 users and security groups from a CSV
 - [x] Password and lockout policy; helpdesk delegation (reset and unlock only)
 - [x] File shares with per-department NTFS permissions; Group Policy for drive maps, screen lock, logon banner
-- [ ] Ubuntu client joined to the domain (realmd + SSSD); sign in with domain accounts
+- [x] Ubuntu client joined to the domain (realmd + SSSD); staff-only sign-in, sudo for IT
 - [ ] Helpdesk runbooks: password reset, account unlock, new hire, offboarding
 
 ## Notes
