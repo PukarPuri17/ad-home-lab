@@ -20,17 +20,47 @@ client joined to the domain. Everything is scripted in PowerShell so the lab can
 |---|---|
 | [`scripts/01-New-Forest.ps1`](scripts/01-New-Forest.ps1) | Installs the AD DS role if needed and creates the `pukarlab.local` forest with DNS. Prompts for the restore-mode password; nothing secret is stored. |
 | [`scripts/02-Test-Domain.ps1`](scripts/02-Test-Domain.ps1) | Read-only health check: domain, global catalog, core services, DC SRV record, DNS forwarding. |
+| [`scripts/03-New-LabUsers.ps1`](scripts/03-New-LabUsers.ps1) | Builds the company from [`data/users.csv`](data/users.csv): OUs, security groups, 20 users, password and lockout policy, and helpdesk delegation. Safe to re-run (existing objects are skipped). |
+
+## Directory layout
+
+```
+pukarlab.local
+└── PukarLab
+    ├── Staff
+    │   ├── IT (4)   ├── HR (3)   ├── Finance (4)   ├── Sales (5)   └── Marketing (4)
+    ├── Groups          GG_IT, GG_HR, GG_Finance, GG_Sales, GG_Marketing,
+    │                   GG_AllStaff (nests the five department groups), GG_Helpdesk
+    ├── Workstations    domain-joined clients go here
+    └── Disabled Users  offboarded accounts are moved here
+```
+
+- **Usernames:** first initial + last name (`mlindqvist`); sign-in as `PUKARLAB\mlindqvist` or `mlindqvist@pukarlab.local`.
+- **Starting passwords:** random, 16 characters, must be changed at first sign-in. Saved only on DC01 in
+  `C:\LabSetup\initial-passwords.csv` (Administrators only), never in this repo.
+- **Password policy:** 12+ characters, complexity on, 12 remembered, 90-day maximum age, lockout after
+  5 failed attempts for 15 minutes.
+- **Least privilege:** `GG_Helpdesk` (the two helpdesk technicians) can reset passwords and unlock accounts
+  inside `Staff` only, through delegated permissions; it is not a Domain Admins member.
+- The people in `users.csv` are fictional.
 
 ## Progress
 
 - [x] DC01: Windows Server 2022 installed, renamed, static IP
 - [x] Domain `pukarlab.local` created; DNS working (all health checks pass)
-- [ ] Organizational units, users and security groups from a CSV
-- [ ] Password and lockout policy; Group Policy (mapped shared drive, desktop settings)
+- [x] Organizational units, 20 users and security groups from a CSV
+- [x] Password and lockout policy; helpdesk delegation (reset and unlock only)
+- [ ] Group Policy: mapped department shared drive, desktop settings
 - [ ] Ubuntu client joined to the domain (realmd + SSSD); sign in with domain accounts
 - [ ] Helpdesk runbooks: password reset, account unlock, new hire, offboarding
 
 ## Notes
+
+- **Getting scripts onto DC01:** VirtualBox Guest Additions are installed, and this repo folder is shared
+  into the VM read-only (`net use Z: \\VBoxSvr\adlab`). Scripts are copied to `C:\Lab` and run with
+  `powershell -ExecutionPolicy Bypass -File ...`.
+- **Gotcha found:** in Windows PowerShell 5.1, `$PSScriptRoot` is empty inside `param()` default values,
+  so script-relative paths are resolved in the script body instead.
 
 - **Why DNS on the domain controller:** clients find domain controllers through DNS SRV records
   (`_ldap._tcp.dc._msdcs.pukarlab.local`), so the domain cannot work without it.
