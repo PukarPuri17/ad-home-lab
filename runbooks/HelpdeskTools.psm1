@@ -15,7 +15,7 @@ function Get-StaffUser {
         delegated rights inside Staff, so admin and service accounts are out of scope.
     #>
     param([Parameter(Mandatory)][string]$SamAccountName,
-          [string[]]$Properties = @())
+          [string[]]$Properties = 'SamAccountName')
     $user = Get-ADUser -Filter "SamAccountName -eq '$SamAccountName'" -Properties $Properties
     if (-not $user) { throw "No user named '$SamAccountName'." }
     if ($user.DistinguishedName -notlike "*,$(Get-StaffOU)") {
